@@ -209,6 +209,34 @@ describe("scrollmap marker registry ownership", () => {
     expect(newCanvases[0]?.element.isConnected).toBe(true);
   });
 
+  it("ignores an old attachment frame when the editor reconnects and refreshes the new one", async () => {
+    const callbacks = [];
+    let frame = 0;
+    spyOn(window, "requestAnimationFrame").and.callFake((callback) => {
+      callbacks.push(callback);
+      return --frame;
+    });
+    spyOn(window, "cancelAnimationFrame");
+    const { service } = createRegistry();
+    await provide(service);
+    const strip = mainModule.scrollmapForEditor(editor);
+    const update = spyOn(strip, "update");
+    const staleFrames = callbacks.splice(0);
+    expect(staleFrames.length).toBeGreaterThan(0);
+
+    const parent = editorElement.parentNode;
+    const next = editorElement.nextSibling;
+    editorElement.remove();
+    parent.insertBefore(editorElement, next);
+    expect(update).toHaveBeenCalledTimes(1);
+    update.calls.reset();
+    const currentFrames = callbacks.splice(0);
+    for (const callback of staleFrames) callback(0);
+    expect(update).not.toHaveBeenCalled();
+    for (const callback of currentFrames) callback(1);
+    expect(update).toHaveBeenCalledTimes(1);
+  });
+
   it("cancels pending attachment frames and makes already queued callbacks inert", async () => {
     const callbacks = [];
     let frame = 0;
