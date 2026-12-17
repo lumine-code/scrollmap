@@ -73,6 +73,54 @@ describe("scrollmap frame scheduling", () => {
     expect(strip.pendingUpdate).toBeNull();
   });
 
+  it("leaves unselected rows clear on the canvas before mouseup", () => {
+    editor.setText(
+      ["abcde", ...Array(50).fill(""), "abcde", ...Array(48).fill("a"), "abcde"].join("\n"),
+    );
+    lumine.config.set("marker.cursors.enabled", true);
+    frame();
+    const draw = spyOn(strip.canvas, "draw").and.callThrough();
+    const session = editor.beginColumnSelection([0, 2]);
+    session.update([100, 4]);
+    frame();
+    const cursorRegions = () =>
+      draw.calls
+        .mostRecent()
+        .args[0].filter((region) => region.className === "marker marker-cursors");
+    const preview = cursorRegions();
+    expect(preview.length).toBe(3);
+    expect(preview[0].y + preview[0].height).toBeLessThan(preview[1].y);
+    expect(preview[1].y + preview[1].height).toBeLessThan(preview[2].y);
+    session.commit();
+    frame();
+    expect(cursorRegions()).toEqual(preview);
+  });
+
+  it("paints a moving column in the current frame and removes it on cancel", () => {
+    lumine.config.set("marker.cursors.enabled", true);
+    editor.setCursorBufferPosition([0, 0]);
+    frame();
+    const draw = spyOn(strip.canvas, "draw").and.callThrough();
+    const session = editor.beginColumnSelection([1, 1]);
+    session.update([40, 3]);
+    session.update([80, 4]);
+    frame();
+    expect(draw).toHaveBeenCalledTimes(1);
+    const selection = () =>
+      draw.calls
+        .mostRecent()
+        .args[0].find((region) => region.className.includes("marker-cursors full selection"));
+    const height = selection().height;
+    expect(height).toBeGreaterThan(0);
+    expect(editor.getCursorCount()).toBe(1);
+    session.update([20, 4]);
+    frame();
+    expect(selection().height).toBeLessThan(height);
+    session.cancel();
+    frame();
+    expect(selection()).toBeUndefined();
+  });
+
   it("tracks continuous Enter edits without provider or decoration updates", () => {
     const { Disposable } = require("lumine");
     for (const method of [
