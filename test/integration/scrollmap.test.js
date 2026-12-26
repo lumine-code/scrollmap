@@ -1,7 +1,9 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 const path = require("path");
 
-const MARKER_PATH = path.join(__dirname, "..", "..", "marker");
-const SCROLLMAP_PATH = path.join(__dirname, "..");
+const MARKER_PATH = path.join(__dirname, "../..", "..", "marker");
+const SCROLLMAP_PATH = path.join(__dirname, "../..");
 
 describe("scrollmap", () => {
   // Processing fixtures use a real grammar; None deliberately disables this package.
@@ -12,7 +14,7 @@ describe("scrollmap", () => {
   let workspaceElement, specStyle, styleSheets, markerMain;
   const readbackCanvases = new WeakMap();
 
-  // The spec runner freezes setTimeout, so poll on animation frames instead.
+  // Wait for layout and paint before reading the strip.
   function waitFor(condition, { frames = 600 } = {}) {
     return new Promise((resolve, reject) => {
       let count = 0;
@@ -101,7 +103,7 @@ describe("scrollmap", () => {
     workspaceElement = lumine.views.getView(lumine.workspace);
     workspaceElement.style.width = "800px";
     workspaceElement.style.height = "600px";
-    jasmine.attachToDOM(workspaceElement);
+    globalThis.attachToDOM(workspaceElement);
 
     specStyle = document.createElement("style");
     specStyle.textContent = `
@@ -123,41 +125,44 @@ describe("scrollmap", () => {
   describe("activation", () => {
     it("activates as a renderer of the marker hub's layers", async () => {
       await activate();
-      expect(lumine.packages.isPackageActive("scrollmap")).toBe(true);
+      assert.equal(lumine.packages.isPackageActive("scrollmap"), true);
       const editor = await lumine.workspace.open();
       await waitFor(() => editor.getElement().querySelector(".scrollmap"));
-      expect(markerMain.registry.sets.get(editor).refs).toBe(1);
+      assert.equal(markerMain.registry.sets.get(editor).refs, 1);
     });
 
-    it("defers editor UI until after synchronous service wiring", async () => {
+    it("defers editor UI until after synchronous service wiring", async (t) => {
       const mainModule = await activate();
       mainModule.consumer.dispose();
 
       const disposable = () => ({ dispose() {} });
       const registry = {
-        onDidChangeItems: jasmine.createSpy("onDidChangeItems").and.callFake(disposable),
-        onDidChangeLayers: jasmine.createSpy("onDidChangeLayers").and.callFake(disposable),
+        onDidChangeItems: t.mock.fn(disposable),
+        onDidChangeLayers: t.mock.fn(disposable),
       };
-      const observeTextEditors = spyOn(lumine.workspace, "observeTextEditors").and.returnValue(
-        disposable(),
+      const observeTextEditorsResult = disposable();
+      const observeTextEditors = t.mock.method(
+        lumine.workspace,
+        "observeTextEditors",
+        () => observeTextEditorsResult,
       );
 
       const consumer = mainModule.consumeMarkerRegistry(registry);
 
-      expect(registry.onDidChangeItems).not.toHaveBeenCalled();
-      expect(observeTextEditors).not.toHaveBeenCalled();
+      assert.equal(registry.onDidChangeItems.mock.callCount(), 0);
+      assert.equal(observeTextEditors.mock.callCount(), 0);
 
       await null;
-      expect(registry.onDidChangeItems).toHaveBeenCalled();
-      expect(observeTextEditors).toHaveBeenCalled();
+      assert.ok(registry.onDidChangeItems.mock.callCount() > 0);
+      assert.ok(observeTextEditors.mock.callCount() > 0);
 
       consumer.dispose();
-      expect(mainModule.registry).toBeNull();
+      assert.equal(mainModule.registry, null);
     });
 
     it("leaves shared scrollbar geometry to the core", async () => {
       await activate();
-      expect(document.querySelector('style[data-scrollmap="scrollbar-geometry"]')).toBeNull();
+      assert.equal(document.querySelector('style[data-scrollmap="scrollbar-geometry"]'), null);
     });
   });
 
@@ -177,56 +182,57 @@ describe("scrollmap", () => {
 
     const toggle = () => lumine.commands.dispatch(workspaceElement, "scrollmap:toggle");
 
-    it("hides and shows the strip while retaining its shared layer and handle", async () => {
-      const getItems = jasmine.createSpy("getItems").and.returnValue([{ row: 0, end: 39 }]);
+    it("hides and shows the strip while retaining its shared layer and handle", async (t) => {
+      const mockResult = [{ row: 0, end: 39 }];
+      const getItems = t.mock.fn(() => mockResult);
       markerMain.consumeMarkerLayer({ name: "speclayer", getItems });
       lumine.views.performDocumentUpdate();
       const layer = strip.handle.layerFor("speclayer");
       layer.cache.set("retained", true);
       const refs = markerMain.registry.sets.get(editor).refs;
-      const computes = getItems.calls.count();
+      const computes = getItems.mock.callCount();
 
       toggle();
-      expect(strip.element.hidden).toBe(true);
-      expect(getComputedStyle(strip.element).display).toBe("none");
-      expect(strip.destroyed).toBe(false);
-      expect(strip.handle.layerFor("speclayer")).toBe(layer);
-      expect(markerMain.registry.sets.get(editor).refs).toBe(refs);
-      expect(markerMain.registry.isEnabled("speclayer")).toBe(true);
+      assert.equal(strip.element.hidden, true);
+      assert.equal(getComputedStyle(strip.element).display, "none");
+      assert.equal(strip.destroyed, false);
+      assert.equal(strip.handle.layerFor("speclayer"), layer);
+      assert.equal(markerMain.registry.sets.get(editor).refs, refs);
+      assert.equal(markerMain.registry.isEnabled("speclayer"), true);
 
       toggle();
       await waitFor(() => canvasHasInk(strip.canvas.canvas));
-      expect(strip.element.hidden).toBe(false);
-      expect(strip.handle.layerFor("speclayer")).toBe(layer);
-      expect(layer.cache.get("retained")).toBe(true);
-      expect(getItems.calls.count()).toBe(computes);
+      assert.equal(strip.element.hidden, false);
+      assert.equal(strip.handle.layerFor("speclayer"), layer);
+      assert.equal(layer.cache.get("retained"), true);
+      assert.equal(getItems.mock.callCount(), computes);
     });
 
-    it("cancels pending repaint and draws fresh items and styles when shown", async () => {
+    it("cancels pending repaint and draws fresh items and styles when shown", async (t) => {
       let rows = [{ row: 0, end: 39 }];
-      const getItems = jasmine.createSpy("getItems").and.callFake(() => rows);
+      const getItems = t.mock.fn(() => rows);
       markerMain.consumeMarkerLayer({ name: "speclayer", getItems });
       lumine.views.performDocumentUpdate();
       await waitFor(() => canvasHasInk(strip.canvas.canvas));
-      const draw = spyOn(strip.canvas, "draw").and.callThrough();
+      const draw = t.mock.method(strip.canvas, "draw");
       strip.updateView();
-      expect(strip.pendingUpdate).not.toBeNull();
+      assert.notEqual(strip.pendingUpdate, null);
       toggle();
-      expect(strip.pendingUpdate).toBeNull();
+      assert.equal(strip.pendingUpdate, null);
       rows = [{ row: 0, end: 38 }];
       strip.handle.layerFor("speclayer").updateSync();
       restyle(".scrollmap .marker.marker-speclayer { background-color: rgb(0, 255, 0); }");
       strip.updateTheme();
       strip.drawMarkers();
       await new Promise((resolve) => requestAnimationFrame(resolve));
-      expect(draw).not.toHaveBeenCalled();
-      const computes = getItems.calls.count();
+      assert.equal(draw.mock.callCount(), 0);
+      const computes = getItems.mock.callCount();
 
       toggle();
-      await waitFor(() => draw.calls.count() > 0);
-      expect(strip.handle.layerFor("speclayer").items).toEqual(rows);
-      expect(markerColor(strip.canvas.canvas)).toBe("rgba(0, 255, 0, 255)");
-      expect(getItems.calls.count()).toBe(computes);
+      await waitFor(() => draw.mock.callCount() > 0);
+      assert.deepEqual(strip.handle.layerFor("speclayer").items, rows);
+      assert.equal(markerColor(strip.canvas.canvas), "rgba(0, 255, 0, 255)");
+      assert.equal(getItems.mock.callCount(), computes);
     });
 
     it("applies hidden state to newly opened editors without hiding custom widgets", async () => {
@@ -235,12 +241,12 @@ describe("scrollmap", () => {
       toggle();
       const otherEditor = await lumine.workspace.open();
       const otherStrip = await waitFor(() => mainModule.scrollmapForEditor(otherEditor));
-      expect(otherStrip.element.hidden).toBe(true);
-      expect(widget.element.hidden).toBe(false);
+      assert.equal(otherStrip.element.hidden, true);
+      assert.equal(widget.element.hidden, false);
       toggle();
-      expect(strip.element.hidden).toBe(false);
-      expect(otherStrip.element.hidden).toBe(false);
-      expect(widget.element.hidden).toBe(false);
+      assert.equal(strip.element.hidden, false);
+      assert.equal(otherStrip.element.hidden, false);
+      assert.equal(widget.element.hidden, false);
       widget.destroy();
     });
   });
@@ -253,48 +259,48 @@ describe("scrollmap", () => {
       Simplemap = mainModule.provideScrollmapWidget();
     });
 
-    it("skips identical widget frames and follows mutable items and resized geometry", () => {
+    it("skips identical widget frames and follows mutable items and resized geometry", (t) => {
       const widget = new Simplemap();
       widget.element.style.cssText = "width: 20px; height: 200px;";
       workspaceElement.appendChild(widget.element);
       const item = { prc: 10, cls: "spec-plain" };
-      const draw = spyOn(widget.canvas, "draw").and.callThrough();
+      const draw = t.mock.method(widget.canvas, "draw");
       try {
         widget.setItems([item]);
         widget.setItems([{ ...item }]);
-        expect(draw).toHaveBeenCalledTimes(1);
+        assert.equal(draw.mock.callCount(), 1);
         item.prc = 30;
         widget.setItems([item]);
-        expect(draw).toHaveBeenCalledTimes(2);
+        assert.equal(draw.mock.callCount(), 2);
         widget.element.style.height = "300px";
         widget.setItems([item]);
-        expect(draw).toHaveBeenCalledTimes(3);
-        expect(draw.calls.mostRecent().args[2]).toBe(300);
+        assert.equal(draw.mock.callCount(), 3);
+        assert.equal(draw.mock.calls.at(-1).arguments[2], 300);
       } finally {
         widget.destroy();
       }
     });
 
-    it("makes retired widgets inert", () => {
+    it("makes retired widgets inert", (t) => {
       const widget = new Simplemap();
       widget.element.style.cssText = "width: 20px; height: 200px;";
       workspaceElement.appendChild(widget.element);
-      const draw = spyOn(widget.canvas, "draw").and.callThrough();
+      const draw = t.mock.method(widget.canvas, "draw");
       widget.destroy();
       widget.setItems([{ prc: 10, cls: "spec-plain" }]);
       widget.update();
       widget.updateTheme();
       widget.drawMarkers();
-      expect(draw).not.toHaveBeenCalled();
+      assert.equal(draw.mock.callCount(), 0);
     });
 
     it("provides an instantiable class exposing element, setItems and destroy", () => {
       const simplemap = new Simplemap();
-      expect(simplemap.element instanceof HTMLElement).toBe(true);
-      expect(simplemap.element.classList.contains("simplemap")).toBe(true);
-      expect(simplemap.element.querySelector("canvas.scrollmap-canvas")).not.toBeNull();
-      expect(typeof simplemap.setItems).toBe("function");
-      expect(typeof simplemap.destroy).toBe("function");
+      assert.equal(simplemap.element instanceof HTMLElement, true);
+      assert.equal(simplemap.element.classList.contains("simplemap"), true);
+      assert.notEqual(simplemap.element.querySelector("canvas.scrollmap-canvas"), null);
+      assert.equal(typeof simplemap.setItems, "function");
+      assert.equal(typeof simplemap.destroy, "function");
     });
 
     it("renders markers on the canvas from percent-based items", () => {
@@ -308,7 +314,7 @@ describe("scrollmap", () => {
       container.appendChild(simplemap.element);
 
       const canvas = simplemap.element.querySelector("canvas.scrollmap-canvas");
-      expect(canvasHasInk(canvas)).toBe(false);
+      assert.equal(canvasHasInk(canvas), false);
 
       simplemap.setItems([
         { prc: 10, cls: "spec-marker" },
@@ -317,14 +323,14 @@ describe("scrollmap", () => {
 
       // Style probes are created for every rendered marker class.
       const probes = simplemap.element.querySelectorAll(".scrollmap-style-resolver .marker");
-      expect(probes.length).toBe(1);
-      expect(canvasHasInk(canvas)).toBe(true);
+      assert.equal(probes.length, 1);
+      assert.equal(canvasHasInk(canvas), true);
 
       simplemap.setItems([]);
-      expect(canvasHasInk(canvas)).toBe(false);
+      assert.equal(canvasHasInk(canvas), false);
 
       simplemap.destroy();
-      expect(simplemap.element.parentNode).toBeNull();
+      assert.equal(simplemap.element.parentNode, null);
     });
 
     it("stretches markers over the whole width for the full position", () => {
@@ -345,9 +351,9 @@ describe("scrollmap", () => {
       const resolver = simplemap.element.querySelector(".scrollmap-style-resolver");
       const centered = resolver.querySelector(".marker:not(.full)");
       const full = resolver.querySelector(".marker.full");
-      expect(full.offsetWidth).toBe(20);
-      expect(centered.offsetWidth).toBeLessThan(full.offsetWidth);
-      expect(full.offsetLeft).toBe(0);
+      assert.equal(full.offsetWidth, 20);
+      assert.ok(centered.offsetWidth < full.offsetWidth);
+      assert.ok(full.offsetLeft === 0);
 
       simplemap.destroy();
       container.remove();
@@ -365,24 +371,24 @@ describe("scrollmap", () => {
       simplemap.setItems([{ prc: 0, end: 100, cls: "spec-plain" }]);
 
       const canvas = simplemap.element.querySelector("canvas.scrollmap-canvas");
-      expect(markerColor(canvas)).toBe("rgba(0, 255, 0, 255)");
+      assert.equal(markerColor(canvas), "rgba(0, 255, 0, 255)");
 
       restyle(".simplemap .marker.spec-plain { background-color: rgb(255, 255, 0); }");
       await null;
-      expect(markerColor(canvas)).toBe("rgba(255, 255, 0, 255)");
+      assert.equal(markerColor(canvas), "rgba(255, 255, 0, 255)");
 
       simplemap.destroy();
       container.remove();
     });
 
-    it("stops following restyles once destroyed", async () => {
+    it("stops following restyles once destroyed", async (t) => {
       const simplemap = new Simplemap();
       simplemap.destroy();
 
-      spyOn(simplemap, "drawMarkers");
+      t.mock.method(simplemap, "drawMarkers", () => {});
       restyle(".simplemap .marker.spec-plain { background-color: rgb(255, 255, 0); }");
       await null;
-      expect(simplemap.drawMarkers).not.toHaveBeenCalled();
+      assert.equal(simplemap.drawMarkers.mock.callCount(), 0);
     });
   });
 
@@ -412,7 +418,7 @@ describe("scrollmap", () => {
 
       // No scrollbar is rendered, which is the whole point of the case.
       const scrollbar = shortElement.querySelector(".vertical-scrollbar");
-      expect(scrollbar.offsetWidth - scrollbar.clientWidth).toBe(0);
+      assert.ok(scrollbar.offsetWidth - scrollbar.clientWidth === 0);
 
       markerMain.consumeMarkerLayer({
         name: "speclayer",
@@ -422,13 +428,13 @@ describe("scrollmap", () => {
 
       const canvas = shortMap.element.querySelector("canvas.scrollmap-canvas");
       await waitFor(() => canvasHasInk(canvas));
-      expect(shortMap.element.offsetWidth).toBeGreaterThan(0);
+      assert.ok(shortMap.element.offsetWidth > 0);
     });
 
-    it("uses the core's local track geometry", async () => {
+    it("uses the core's local track geometry", async (t) => {
       const geometry = lumine.scrollbars.getGeometry(editorElement);
       const getGeometry = lumine.scrollbars.getGeometry.bind(lumine.scrollbars);
-      spyOn(lumine.scrollbars, "getGeometry").and.callFake((element) => {
+      t.mock.method(lumine.scrollbars, "getGeometry", (element) => {
         return element === editorElement ? { ...geometry, verticalSize: 9 } : getGeometry(element);
       });
 
@@ -440,15 +446,15 @@ describe("scrollmap", () => {
 
       const canvas = scrollmap.element.querySelector("canvas.scrollmap-canvas");
       await waitFor(() => canvasHasInk(canvas));
-      expect(scrollmap.element.style.width).toBe("9px");
+      assert.equal(scrollmap.element.style.width, "9px");
     });
 
     it("attaches a noninteractive canvas inside the shared track", () => {
-      expect(scrollmap.element.classList.contains("scrollmap")).toBe(true);
-      expect(editorElement.contains(scrollmap.element)).toBe(true);
-      expect(scrollmap.element.parentNode).toBe(lumine.scrollbars.getVerticalTrack(editorElement));
-      expect(getComputedStyle(scrollmap.element).pointerEvents).toBe("none");
-      expect(scrollmap.element.querySelector("canvas.scrollmap-canvas")).not.toBeNull();
+      assert.equal(scrollmap.element.classList.contains("scrollmap"), true);
+      assert.equal(editorElement.contains(scrollmap.element), true);
+      assert.equal(scrollmap.element.parentNode, lumine.scrollbars.getVerticalTrack(editorElement));
+      assert.equal(getComputedStyle(scrollmap.element).pointerEvents, "none");
+      assert.notEqual(scrollmap.element.querySelector("canvas.scrollmap-canvas"), null);
     });
 
     it("draws the layers the marker hub computes", async () => {
@@ -459,24 +465,24 @@ describe("scrollmap", () => {
       });
 
       const layer = scrollmap.handle.layerFor("speclayer");
-      expect(layer).toBeDefined();
+      assert.notEqual(layer, undefined);
 
       lumine.views.performDocumentUpdate();
-      expect(layer.items.length).toBe(2);
+      assert.equal(layer.items.length, 2);
 
       const regions = [];
       scrollmap.regionsFor(layer, 1, 1, regions);
-      expect(regions[0].className).toContain("marker-speclayer");
-      expect(regions[1].className).toContain("extra");
-      expect(typeof regions[0].y).toBe("number");
-      expect(regions[1].height).toBeGreaterThan(regions[0].height);
+      assert.ok(regions[0].className.includes("marker-speclayer"));
+      assert.ok(regions[1].className.includes("extra"));
+      assert.equal(typeof regions[0].y, "number");
+      assert.ok(regions[1].height > regions[0].height);
 
       const canvas = scrollmap.element.querySelector("canvas.scrollmap-canvas");
       await waitFor(() => canvasHasInk(canvas));
 
       disposable.dispose();
-      expect(scrollmap.handle.layerFor("speclayer")).toBeUndefined();
-      expect(markerMain.registry.providers.has("speclayer")).toBe(false);
+      assert.equal(scrollmap.handle.layerFor("speclayer"), undefined);
+      assert.equal(markerMain.registry.providers.has("speclayer"), false);
     });
 
     it("sorts and merges adjacent items for layers with the merge flag", () => {
@@ -497,7 +503,7 @@ describe("scrollmap", () => {
 
       const layer = scrollmap.handle.layerFor("speclayer");
       const items = layer.items.map(({ row, end, cls }) => ({ row, end, cls }));
-      expect(items).toEqual([
+      assert.deepEqual(items, [
         { row: 0, end: 2, cls: undefined },
         { row: 6, end: 9, cls: undefined },
         { row: 20, end: 22, cls: "extra" },
@@ -507,38 +513,37 @@ describe("scrollmap", () => {
     // `did-update-decorations` arrives on every keystroke of a decorated
     // cursor layer, so a draw that changes nothing has to cost a comparison,
     // not a canvas rebuild.
-    it("skips the repaint when nothing it draws changed", () => {
+    it("skips the repaint when nothing it draws changed", (t) => {
       let rows = [{ row: 1 }, { row: 5 }];
       markerMain.consumeMarkerLayer({ name: "speclayer", getItems: () => rows });
-      spyOn(scrollmap.canvas, "draw").and.callThrough();
+      t.mock.method(scrollmap.canvas, "draw");
       lumine.views.performDocumentUpdate();
       scrollmap.drawMarkers();
-      expect(scrollmap.canvas.draw.calls.count()).toBe(1);
+      assert.equal(scrollmap.canvas.draw.mock.callCount(), 1);
 
       // Same geometry, same items arrays: the second call is free.
       scrollmap.drawMarkers();
-      expect(scrollmap.canvas.draw.calls.count()).toBe(1);
+      assert.equal(scrollmap.canvas.draw.mock.callCount(), 1);
 
       // A recompute that reproduces the same markers keeps the array
       // identity, so it stays free too.
       scrollmap.handle.updateSync();
       scrollmap.drawMarkers();
-      expect(scrollmap.canvas.draw.calls.count()).toBe(1);
+      assert.equal(scrollmap.canvas.draw.mock.callCount(), 1);
 
       // Markers that really moved repaint.
       rows = [{ row: 9 }];
       scrollmap.handle.updateSync();
       scrollmap.drawMarkers();
-      expect(scrollmap.canvas.draw.calls.count()).toBe(2);
+      assert.equal(scrollmap.canvas.draw.mock.callCount(), 2);
     });
 
     // The hub keeps items full-length whatever the threshold says; hiding a
     // noisy layer is this strip's own draw-time call, scaled by its setting.
-    it("keeps a layer's items past its threshold but paints nothing", async () => {
+    it("keeps a layer's items past its threshold but paints nothing", async (t) => {
       lumine.config.set("scrollmap.specThreshold", 2);
-      const getItems = jasmine
-        .createSpy("getItems")
-        .and.returnValue([{ row: 0 }, { row: 5 }, { row: 10 }]);
+      const mockResult2 = [{ row: 0 }, { row: 5 }, { row: 10 }];
+      const getItems = t.mock.fn(() => mockResult2);
       markerMain.consumeMarkerLayer({
         name: "speclayer",
         threshold: "scrollmap.specThreshold",
@@ -548,29 +553,29 @@ describe("scrollmap", () => {
       lumine.views.performDocumentUpdate();
 
       const layer = scrollmap.handle.layerFor("speclayer");
-      expect(layer.items.length).toBe(3);
-      expect(layer.limit).toBe(2);
+      assert.equal(layer.items.length, 3);
+      assert.equal(layer.limit, 2);
 
       const canvas = scrollmap.element.querySelector("canvas.scrollmap-canvas");
       scrollmap.drawMarkers();
-      expect(canvasHasInk(canvas)).toBe(false);
+      assert.equal(canvasHasInk(canvas), false);
 
       // Raising the renderer's own scale shows the layer again -- without the
       // hub ever re-running getItems.
-      const computes = getItems.calls.count();
+      const computes = getItems.mock.callCount();
       lumine.config.set("scrollmap.thresholdScale", 2);
       scrollmap.drawMarkers();
-      expect(canvasHasInk(canvas)).toBe(true);
-      expect(getItems.calls.count()).toBe(computes);
+      assert.equal(canvasHasInk(canvas), true);
+      assert.equal(getItems.mock.callCount(), computes);
 
       // And so does raising the layer's own limit.
       lumine.config.set("scrollmap.thresholdScale", 1);
       scrollmap.drawMarkers();
-      expect(canvasHasInk(canvas)).toBe(false);
+      assert.equal(canvasHasInk(canvas), false);
       lumine.config.set("scrollmap.specThreshold", 5);
       scrollmap.drawMarkers();
-      expect(canvasHasInk(canvas)).toBe(true);
-      expect(getItems.calls.count()).toBe(computes);
+      assert.equal(canvasHasInk(canvas), true);
+      assert.equal(getItems.mock.callCount(), computes);
     });
 
     it("leaves the provider's item objects untouched", () => {
@@ -582,12 +587,12 @@ describe("scrollmap", () => {
 
       lumine.views.performDocumentUpdate();
 
-      expect(scrollmap.handle.layerFor("speclayer").items.length).toBe(2);
-      expect(items).toEqual([{ row: 0 }, { row: 5, end: 8 }]);
+      assert.equal(scrollmap.handle.layerFor("speclayer").items.length, 2);
+      assert.deepEqual(items, [{ row: 0 }, { row: 5, end: 8 }]);
     });
 
-    it("refuses a second provider with an already registered name", () => {
-      spyOn(console, "warn");
+    it("refuses a second provider with an already registered name", (t) => {
+      t.mock.method(console, "warn", () => {});
       const first = markerMain.consumeMarkerLayer({
         name: "speclayer",
         getItems: () => [{ row: 0 }],
@@ -597,15 +602,15 @@ describe("scrollmap", () => {
         getItems: () => [{ row: 5 }],
       });
 
-      expect(scrollmap.handle.layerFor("speclayer")).toBeDefined();
+      assert.notEqual(scrollmap.handle.layerFor("speclayer"), undefined);
 
       // Disposing the rejected consumer must not unregister the winner.
       second.dispose();
-      expect(markerMain.registry.providers.has("speclayer")).toBe(true);
-      expect(scrollmap.handle.layerFor("speclayer")).toBeDefined();
+      assert.equal(markerMain.registry.providers.has("speclayer"), true);
+      assert.notEqual(scrollmap.handle.layerFor("speclayer"), undefined);
 
       first.dispose();
-      expect(markerMain.registry.providers.has("speclayer")).toBe(false);
+      assert.equal(markerMain.registry.providers.has("speclayer"), false);
     });
 
     it("applies the layer position class and lets an item override it", () => {
@@ -619,13 +624,13 @@ describe("scrollmap", () => {
 
       const regions = [];
       scrollmap.regionsFor(scrollmap.handle.layerFor("speclayer"), 1, 1, regions);
-      expect(regions[0].className).toBe("marker marker-speclayer left");
-      expect(regions[1].className).toBe("marker marker-speclayer full extra");
+      assert.equal(regions[0].className, "marker marker-speclayer left");
+      assert.equal(regions[1].className, "marker marker-speclayer full extra");
     });
 
-    it("clears globally disabled layers and refreshes them when enabled", async () => {
+    it("clears globally disabled layers and refreshes them when enabled", async (t) => {
       let row = 0;
-      const getItems = jasmine.createSpy("getItems").and.callFake(() => [{ row }]);
+      const getItems = t.mock.fn(() => [{ row }]);
       markerMain.consumeMarkerLayer({
         name: "speclayer",
         getItems,
@@ -634,24 +639,24 @@ describe("scrollmap", () => {
       await waitFor(() => scrollmap.handle.layerFor("speclayer").items.length === 1);
       const canvas = scrollmap.element.querySelector("canvas.scrollmap-canvas");
       scrollmap.drawMarkers();
-      expect(canvasHasInk(canvas)).toBe(true);
+      assert.equal(canvasHasInk(canvas), true);
 
       lumine.config.set("marker.disabledLayers", ["speclayer"]);
       scrollmap.drawMarkers();
-      expect(scrollmap.handle.layerFor("speclayer")).toBeUndefined();
-      expect(canvasHasInk(canvas)).toBe(false);
-      const computes = getItems.calls.count();
+      assert.equal(scrollmap.handle.layerFor("speclayer"), undefined);
+      assert.equal(canvasHasInk(canvas), false);
+      const computes = getItems.mock.callCount();
       row = 5;
       editor.setCursorBufferPosition([1, 0]);
       lumine.views.performDocumentUpdate();
-      expect(getItems.calls.count()).toBe(computes);
+      assert.equal(getItems.mock.callCount(), computes);
 
       lumine.config.set("marker.disabledLayers", []);
       lumine.views.performDocumentUpdate();
       await waitFor(() => scrollmap.handle.layerFor("speclayer")?.items[0]?.row === 5);
       scrollmap.drawMarkers();
-      expect(canvasHasInk(canvas)).toBe(true);
-      expect(getItems.calls.count()).toBeGreaterThan(computes);
+      assert.equal(canvasHasInk(canvas), true);
+      assert.ok(getItems.mock.callCount() > computes);
     });
 
     describe("when the window is restyled", () => {
@@ -668,22 +673,22 @@ describe("scrollmap", () => {
       });
 
       it("repaints the markers in the task that attached the stylesheet", async () => {
-        expect(markerColor(canvas)).toBe("rgba(0, 128, 255, 255)");
+        assert.equal(markerColor(canvas), "rgba(0, 128, 255, 255)");
 
         restyle(".scrollmap .marker.marker-speclayer { background-color: rgb(255, 0, 255); }");
         // Not yet: a theme swap attaches a burst of stylesheets, collapsed here
         // into a single repaint…
-        expect(markerColor(canvas)).toBe("rgba(0, 128, 255, 255)");
+        assert.equal(markerColor(canvas), "rgba(0, 128, 255, 255)");
 
         // …taken on a microtask rather than a timer or an animation frame. The
         // swap runs inside a View Transition that snapshots the window one frame
         // on, so this is the last moment a canvas can join the cross-fade.
         await null;
-        expect(markerColor(canvas)).toBe("rgba(255, 0, 255, 255)");
+        assert.equal(markerColor(canvas), "rgba(255, 0, 255, 255)");
       });
 
       it("repaints when a variant switch restyles without attaching a stylesheet", async () => {
-        expect(markerColor(canvas)).toBe("rgba(0, 128, 255, 255)");
+        assert.equal(markerColor(canvas), "rgba(0, 128, 255, 255)");
 
         // `updateAppearance` mutates the document from inside the cross-fade and
         // announces the resulting variable-cascade change. The variable event
@@ -693,21 +698,21 @@ describe("scrollmap", () => {
         });
 
         await null;
-        expect(markerColor(canvas)).toBe("rgba(0, 200, 0, 255)");
+        assert.equal(markerColor(canvas), "rgba(0, 200, 0, 255)");
       });
 
-      it("leaves the canvas alone when the restyle misses the markers", async () => {
+      it("leaves the canvas alone when the restyle misses the markers", async (t) => {
         // Every stylesheet attached anywhere in the window arrives here, at any
         // time. Let one through first: it settles the scrollbar measurement and
         // the style digest the guard compares against.
         restyle("/* a stylesheet that changes nothing */");
         await null;
 
-        spyOn(scrollmap, "drawMarkers").and.callThrough();
+        t.mock.method(scrollmap, "drawMarkers");
         restyle(".unrelated-spec-rule { color: rgb(1, 2, 3); }");
         await null;
-        expect(scrollmap.drawMarkers).not.toHaveBeenCalled();
-        expect(markerColor(canvas)).toBe("rgba(0, 128, 255, 255)");
+        assert.equal(scrollmap.drawMarkers.mock.callCount(), 0);
+        assert.equal(markerColor(canvas), "rgba(0, 128, 255, 255)");
       });
     });
   });

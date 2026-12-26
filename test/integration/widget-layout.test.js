@@ -1,3 +1,5 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 const { Disposable } = require("lumine");
 
 describe("scrollmap widget layout visibility", () => {
@@ -30,20 +32,22 @@ describe("scrollmap widget layout visibility", () => {
   }
 
   function expectPositions() {
-    expect(coloredColumns(0)).toEqual([0, 1, 2, 3]);
-    expect(coloredColumns(50)).toEqual([6, 7, 8, 9, 10, 11, 12, 13]);
-    expect(coloredColumns(100)).toEqual([16, 17, 18, 19]);
-    expect(coloredColumns(150)).toEqual(Array.from({ length: 20 }, (_, index) => index));
+    assert.deepEqual(coloredColumns(0), [0, 1, 2, 3]);
+    assert.deepEqual(coloredColumns(50), [6, 7, 8, 9, 10, 11, 12, 13]);
+    assert.deepEqual(coloredColumns(100), [16, 17, 18, 19]);
+    assert.deepEqual(
+      coloredColumns(150),
+      Array.from({ length: 20 }, (_, index) => index),
+    );
   }
 
   beforeEach(async () => {
-    jasmine.useRealClock();
     await lumine.packages.activatePackage("marker");
     const main = (await lumine.packages.activatePackage("scrollmap")).mainModule;
     Simplemap = main.provideScrollmapWidget();
     fixture = document.createElement("div");
     fixture.style.cssText = "position:relative;width:20px;height:200px;display:none";
-    jasmine.attachToDOM(fixture);
+    globalThis.attachToDOM(fixture);
     sheets = [
       lumine.styles.addStyleSheet(
         ".marker.layout-a { background-color: rgb(255, 0, 0); } " +
@@ -58,33 +62,35 @@ describe("scrollmap widget layout visibility", () => {
     for (const sheet of sheets) sheet.dispose();
   });
 
-  it("defers hidden bound markers and paints all positions after reveal at the same geometry", async () => {
+  it("defers hidden bound markers and paints all positions after reveal at the same geometry", async (t) => {
     const geometry = { verticalSize: 20, viewportHeight: 200 };
-    spyOn(lumine.scrollbars, "getVerticalTrack").and.returnValue(fixture);
-    spyOn(lumine.scrollbars, "getGeometry").and.returnValue(geometry);
-    spyOn(lumine.scrollbars, "observe").and.callFake((_element, callback) => {
+    const getVerticalTrackResult = fixture;
+    t.mock.method(lumine.scrollbars, "getVerticalTrack", () => getVerticalTrackResult);
+    const getGeometryResult = geometry;
+    t.mock.method(lumine.scrollbars, "getGeometry", () => getGeometryResult);
+    t.mock.method(lumine.scrollbars, "observe", (_element, callback) => {
       callback(geometry);
       return new Disposable();
     });
     widget = new Simplemap({ scrollElement: fixture });
-    const draw = spyOn(widget.canvas, "draw").and.callThrough();
+    const draw = t.mock.method(widget.canvas, "draw");
     widget.setItems(items("layout-a"));
     lumine.views.performDocumentUpdate();
 
-    expect(widget.element.style.width).toBe("20px");
-    expect(widget.element.style.height).toBe("200px");
-    expect(draw).not.toHaveBeenCalled();
-    expect(widget.drawSignature).toBeNull();
-    expect(widget.canvas.styles.cache.size).toBe(0);
+    assert.equal(widget.element.style.width, "20px");
+    assert.equal(widget.element.style.height, "200px");
+    assert.equal(draw.mock.callCount(), 0);
+    assert.equal(widget.drawSignature, null);
+    assert.ok(widget.canvas.styles.cache.size === 0);
 
     fixture.style.display = "";
     await waitForFrames(() => widget.drawSignature !== null);
 
-    expect(draw).toHaveBeenCalled();
+    assert.ok(draw.mock.callCount() > 0);
     expectPositions();
   });
 
-  it("resolves new marker classes and theme colors after an unchanged-size standalone widget returns", async () => {
+  it("resolves new marker classes and theme colors after an unchanged-size standalone widget returns", async (t) => {
     widget = new Simplemap();
     widget.element.style.width = "20px";
     widget.element.style.height = "200px";
@@ -93,13 +99,13 @@ describe("scrollmap widget layout visibility", () => {
     widget.setItems(items("layout-a"));
     // setItems paints synchronously. Wait for the observer's first nonzero
     // delivery too, before testing a later hide/reveal at that same size.
-    const layoutRefresh = spyOn(widget.canvas, "invalidate").and.callThrough();
-    await waitForFrames(() => layoutRefresh.calls.any() && widget.drawSignature !== null);
+    const layoutRefresh = t.mock.method(widget.canvas, "invalidate");
+    await waitForFrames(() => layoutRefresh.mock.callCount() > 0 && widget.drawSignature !== null);
     expectPositions();
 
     fixture.style.display = "none";
     await waitForFrames(() => widget.drawSignature === null);
-    const draw = spyOn(widget.canvas, "draw").and.callThrough();
+    const draw = t.mock.method(widget.canvas, "draw");
     widget.setItems(items("layout-b"));
     sheets.push(
       lumine.styles.addStyleSheet(".marker.layout-b { background-color: rgb(0, 0, 255); }"),
@@ -107,8 +113,8 @@ describe("scrollmap widget layout visibility", () => {
     await flushMicrotasks();
     widget.updateTheme();
     widget.drawMarkers(20, 200);
-    expect(draw).not.toHaveBeenCalled();
-    expect(widget.canvas.styles.cache.size).toBe(0);
+    assert.equal(draw.mock.callCount(), 0);
+    assert.ok(widget.canvas.styles.cache.size === 0);
 
     fixture.style.display = "";
     await waitForFrames(() => widget.drawSignature !== null);
@@ -118,24 +124,24 @@ describe("scrollmap widget layout visibility", () => {
     const pixel = widget.canvas.canvas
       .getContext("2d")
       .getImageData(Math.floor(18.5 * ratio), Math.floor(100.5 * ratio), 1, 1).data;
-    expect(Array.from(pixel)).toEqual([0, 0, 255, 255]);
+    assert.deepEqual(Array.from(pixel), [0, 0, 255, 255]);
   });
 
-  it("paints standalone item changes and restyles when a hide and reveal share one task", async () => {
+  it("paints standalone item changes and restyles when a hide and reveal share one task", async (t) => {
     widget = new Simplemap();
     widget.element.style.width = "20px";
     widget.element.style.height = "200px";
     fixture.appendChild(widget.element);
     fixture.style.display = "";
     widget.setItems(items("layout-a"));
-    const layoutRefresh = spyOn(widget.canvas, "invalidate").and.callThrough();
-    await waitForFrames(() => layoutRefresh.calls.any() && widget.drawSignature !== null);
+    const layoutRefresh = t.mock.method(widget.canvas, "invalidate");
+    await waitForFrames(() => layoutRefresh.mock.callCount() > 0 && widget.drawSignature !== null);
     expectPositions();
-    layoutRefresh.calls.reset();
+    layoutRefresh.mock.resetCalls();
 
     fixture.style.display = "none";
     widget.setItems(items("layout-b"));
-    expect(widget.drawnItems[0].cls).toBe("layout-a");
+    assert.equal(widget.drawnItems[0].cls, "layout-a");
     fixture.style.display = "";
     await waitForFrames(() => widget.drawnItems[0]?.cls === "layout-b");
 
@@ -144,9 +150,9 @@ describe("scrollmap widget layout visibility", () => {
     const pixel = widget.canvas.canvas
       .getContext("2d")
       .getImageData(Math.floor(18.5 * ratio), Math.floor(100.5 * ratio), 1, 1).data;
-    expect(Array.from(pixel)).toEqual([0, 255, 0, 255]);
-    expect(layoutRefresh).not.toHaveBeenCalled();
-    expect(widget.pendingUpdate).toBeNull();
+    assert.deepEqual(Array.from(pixel), [0, 255, 0, 255]);
+    assert.equal(layoutRefresh.mock.callCount(), 0);
+    assert.equal(widget.pendingUpdate, null);
 
     fixture.style.display = "none";
     sheets.push(
@@ -160,6 +166,6 @@ describe("scrollmap widget layout visibility", () => {
     const recolored = widget.canvas.canvas
       .getContext("2d")
       .getImageData(Math.floor(18.5 * ratio), Math.floor(100.5 * ratio), 1, 1).data;
-    expect(Array.from(recolored)).toEqual([0, 0, 255, 255]);
+    assert.deepEqual(Array.from(recolored), [0, 0, 255, 255]);
   });
 });

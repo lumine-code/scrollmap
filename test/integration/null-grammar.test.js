@@ -1,14 +1,16 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 const path = require("node:path");
 
 describe("scrollmap with no grammar", () => {
   let editor, main;
   beforeEach(async () => {
     await lumine.packages.activatePackage("language-text");
-    jasmine.attachToDOM(lumine.workspace.getElement());
-    await lumine.packages.activatePackage(path.join(__dirname, "..", "..", "marker"));
+    globalThis.attachToDOM(lumine.workspace.getElement());
+    await lumine.packages.activatePackage(path.join(__dirname, "../..", "..", "marker"));
     editor = await lumine.workspace.open();
     editor.setGrammar(lumine.grammars.nullGrammar);
-    main = (await lumine.packages.activatePackage(path.join(__dirname, ".."))).mainModule;
+    main = (await lumine.packages.activatePackage(path.join(__dirname, "../.."))).mainModule;
   });
   afterEach(async () => {
     editor?.destroy();
@@ -16,17 +18,17 @@ describe("scrollmap with no grammar", () => {
   });
 
   it("removes the strip and subscriptions, then rebuilds for a grammar", () => {
-    expect(main.scrollmapForEditor(editor)).toBeUndefined();
+    assert.equal(main.scrollmapForEditor(editor), undefined);
     const grammar = lumine.grammars.grammarForScopeName("text.plain");
     editor.setGrammar(grammar);
     const strip = main.scrollmapForEditor(editor);
-    expect(strip).toBeDefined();
+    assert.notEqual(strip, undefined);
     editor.setGrammar(lumine.grammars.nullGrammar);
-    expect(main.scrollmapForEditor(editor)).toBeUndefined();
-    expect(strip.element.isConnected).toBe(false);
+    assert.equal(main.scrollmapForEditor(editor), undefined);
+    assert.equal(strip.element.isConnected, false);
     editor.setGrammar(grammar);
-    expect(main.scrollmapForEditor(editor)).toBeDefined();
-    expect(main.scrollmapForEditor(editor)).not.toBe(strip);
+    assert.notEqual(main.scrollmapForEditor(editor), undefined);
+    assert.notEqual(main.scrollmapForEditor(editor), strip);
   });
 
   for (const restoreDuringAttachment of [false, true])
@@ -46,17 +48,17 @@ describe("scrollmap with no grammar", () => {
       });
       try {
         editor.setGrammar(grammar);
-        expect(changed).toBe(true);
+        assert.equal(changed, true);
         if (!restoreDuringAttachment) {
-          expect(main.scrollmapForEditor(editor)).toBeUndefined();
-          expect(editor.element.querySelectorAll(".scrollmap").length).toBe(0);
+          assert.equal(main.scrollmapForEditor(editor), undefined);
+          assert.ok(editor.element.querySelectorAll(".scrollmap").length === 0);
           editor.setGrammar(grammar);
         }
-        expect(main.scrollmapForEditor(editor)).toBeDefined();
-        expect(editor.element.querySelectorAll(".scrollmap").length).toBe(1);
+        assert.notEqual(main.scrollmapForEditor(editor), undefined);
+        assert.equal(editor.element.querySelectorAll(".scrollmap").length, 1);
         editor.setGrammar(lumine.grammars.nullGrammar);
-        expect(main.scrollmapForEditor(editor)).toBeUndefined();
-        expect(editor.element.querySelectorAll(".scrollmap").length).toBe(0);
+        assert.equal(main.scrollmapForEditor(editor), undefined);
+        assert.ok(editor.element.querySelectorAll(".scrollmap").length === 0);
       } finally {
         registration.dispose();
       }

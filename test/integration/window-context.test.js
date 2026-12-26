@@ -1,3 +1,5 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 describe("scrollbar maps in editor windows", () => {
   // Processing fixtures use a real grammar; None deliberately disables this package.
   beforeEach(async () => {
@@ -5,8 +7,7 @@ describe("scrollbar maps in editor windows", () => {
   });
 
   beforeEach(async () => {
-    jasmine.useRealClock();
-    jasmine.attachToDOM(lumine.workspace.getElement());
+    globalThis.attachToDOM(lumine.workspace.getElement());
     await lumine.packages.activatePackage("marker");
     await lumine.packages.activatePackage("scrollmap");
   });
@@ -14,7 +15,7 @@ describe("scrollbar maps in editor windows", () => {
     await lumine.packages.deactivatePackage("scrollmap");
     await lumine.workspace.discardEditorWindows();
   });
-  it("retains its projection and schedules paints in the adopted editor document", async () => {
+  it("retains its projection and schedules paints in the adopted editor document", async (t) => {
     const editor = await lumine.workspace.open();
     editor.setText("row\n".repeat(100));
     const main = lumine.packages.getActivePackage("scrollmap").mainModule;
@@ -22,14 +23,14 @@ describe("scrollbar maps in editor windows", () => {
     const strip = main.scrollmapForEditor(editor);
     strip.setVisible(true);
     const extra = await lumine.workspace.detachItem(editor);
-    expect(main.scrollmapForEditor(editor)).toBe(strip);
-    expect(strip.element.ownerDocument).toBe(extra.getDocument());
-    expect(strip.domWindow).toBe(extra.getDocument().defaultView);
+    assert.equal(main.scrollmapForEditor(editor), strip);
+    assert.equal(strip.element.ownerDocument, extra.getDocument());
+    assert.equal(strip.domWindow, extra.getDocument().defaultView);
     await conditionPromise(() => !strip.pendingUpdate);
-    const frame = spyOn(lumine.views, "readDocument").and.callThrough();
+    const frame = t.mock.method(lumine.views, "readDocument");
     strip.updateView();
-    expect(frame).toHaveBeenCalled();
+    assert.ok(frame.mock.callCount() > 0);
     await lumine.workspace.attachWindow(extra);
-    expect(strip.domWindow).toBe(window);
+    assert.equal(strip.domWindow, window);
   });
 });

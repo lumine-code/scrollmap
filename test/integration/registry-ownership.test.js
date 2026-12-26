@@ -1,3 +1,5 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 describe("scrollmap marker registry ownership", () => {
   // Processing fixtures use a real grammar; None deliberately disables this package.
   beforeEach(async () => {
@@ -35,7 +37,7 @@ describe("scrollmap marker registry ownership", () => {
     const workspaceElement = lumine.views.getView(lumine.workspace);
     workspaceElement.style.width = "800px";
     workspaceElement.style.height = "600px";
-    jasmine.attachToDOM(workspaceElement);
+    globalThis.attachToDOM(workspaceElement);
     editor = await lumine.workspace.open();
     editor.setText(Array(100).fill("registry ownership").join("\n"));
     editorElement = lumine.views.getView(editor);
@@ -62,29 +64,29 @@ describe("scrollmap marker registry ownership", () => {
     const newer = createRegistry();
     await provide(newer.service);
     const currentStrip = mainModule.scrollmapForEditor(editor);
-    expect(currentStrip).not.toBe(oldStrip);
+    assert.notEqual(currentStrip, oldStrip);
 
     oldProvider.dispose();
 
-    expect(oldStrip.destroyed).toBe(true);
-    expect(mainModule.scrollmapForEditor(editor)).toBe(currentStrip);
-    expect(currentStrip.destroyed).toBe(false);
-    expect(editorElement.contains(currentStrip.element)).toBe(true);
-    expect(older.registry.sets.has(editor)).toBe(false);
-    expect(newer.registry.sets.get(editor).refs).toBe(1);
+    assert.equal(oldStrip.destroyed, true);
+    assert.equal(mainModule.scrollmapForEditor(editor), currentStrip);
+    assert.equal(currentStrip.destroyed, false);
+    assert.equal(editorElement.contains(currentStrip.element), true);
+    assert.equal(older.registry.sets.has(editor), false);
+    assert.equal(newer.registry.sets.get(editor).refs, 1);
   });
 
   it("preserves hidden visibility when a registry disappears and reconnects", async () => {
     const older = createRegistry();
     const first = await provide(older.service);
     lumine.commands.dispatch(lumine.views.getView(lumine.workspace), "scrollmap:toggle");
-    expect(mainModule.scrollmapForEditor(editor).element.hidden).toBe(true);
+    assert.equal(mainModule.scrollmapForEditor(editor).element.hidden, true);
     first.dispose();
     const newer = createRegistry();
     await provide(newer.service);
-    expect(mainModule.scrollmapForEditor(editor).element.hidden).toBe(true);
+    assert.equal(mainModule.scrollmapForEditor(editor).element.hidden, true);
     lumine.commands.dispatch(lumine.views.getView(lumine.workspace), "scrollmap:toggle");
-    expect(mainModule.scrollmapForEditor(editor).element.hidden).toBe(false);
+    assert.equal(mainModule.scrollmapForEditor(editor).element.hidden, false);
   });
 
   it("shares a registry's strip and refcount until its last service edge disappears", async () => {
@@ -93,44 +95,44 @@ describe("scrollmap marker registry ownership", () => {
     const first = await provide(service);
     const strip = mainModule.scrollmapForEditor(editor);
     const second = await provide(service);
-    expect(mainModule.scrollmapForEditor(editor)).toBe(strip);
-    expect(registry.sets.get(editor).refs).toBe(2);
+    assert.equal(mainModule.scrollmapForEditor(editor), strip);
+    assert.equal(registry.sets.get(editor).refs, 2);
     first.dispose();
-    expect(strip.destroyed).toBe(false);
-    expect(mainModule.scrollmapForEditor(editor)).toBe(strip);
-    expect(registry.sets.get(editor).refs).toBe(2);
+    assert.equal(strip.destroyed, false);
+    assert.equal(mainModule.scrollmapForEditor(editor), strip);
+    assert.equal(registry.sets.get(editor).refs, 2);
 
     second.dispose();
-    expect(strip.destroyed).toBe(true);
-    expect(registry.destroyed).toBe(false);
-    expect(registry.sets.get(editor).refs).toBe(1);
+    assert.equal(strip.destroyed, true);
+    assert.equal(registry.destroyed, false);
+    assert.equal(registry.sets.get(editor).refs, 1);
     externalHandle.dispose();
-    expect(registry.sets.has(editor)).toBe(false);
+    assert.equal(registry.sets.has(editor), false);
   });
 
-  it("routes each registry's marker events to the strips that own its handles", async () => {
+  it("routes each registry's marker events to the strips that own its handles", async (t) => {
     const older = createRegistry();
     await provide(older.service);
     const oldStrip = mainModule.scrollmapForEditor(editor);
     const newer = createRegistry();
     await provide(newer.service);
     const currentStrip = mainModule.scrollmapForEditor(editor);
-    spyOn(oldStrip, "updateView");
-    spyOn(currentStrip, "updateView");
+    t.mock.method(oldStrip, "updateView", () => {});
+    t.mock.method(currentStrip, "updateView", () => {});
 
     older.registry.emitItemsChanged({ editor });
-    expect(oldStrip.updateView).toHaveBeenCalledTimes(1);
-    expect(currentStrip.updateView).not.toHaveBeenCalled();
+    assert.equal(oldStrip.updateView.mock.callCount(), 1);
+    assert.equal(currentStrip.updateView.mock.callCount(), 0);
     newer.registry.emitItemsChanged({ editor });
-    expect(currentStrip.updateView).toHaveBeenCalledTimes(1);
+    assert.equal(currentStrip.updateView.mock.callCount(), 1);
   });
 
-  it("disposes its editor destroy listener when a registry retires before the editor", async () => {
+  it("disposes its editor destroy listener when a registry retires before the editor", async (t) => {
     const subscriptions = [];
     const subscribe = editor.onDidDestroy.bind(editor);
-    spyOn(editor, "onDidDestroy").and.callFake((callback) => {
+    t.mock.method(editor, "onDidDestroy", (callback) => {
       const subscription = subscribe(callback);
-      spyOn(subscription, "dispose").and.callThrough();
+      t.mock.method(subscription, "dispose");
       subscriptions.push(subscription);
       return subscription;
     });
@@ -138,8 +140,8 @@ describe("scrollmap marker registry ownership", () => {
     const provider = await provide(service);
     const ownerSubscription = subscriptions.at(-1);
     provider.dispose();
-    expect(editor.isDestroyed()).toBe(false);
-    expect(ownerSubscription.dispose).toHaveBeenCalledTimes(1);
+    assert.equal(editor.isDestroyed(), false);
+    assert.equal(ownerSubscription.dispose.mock.callCount(), 1);
   });
 
   it("restores an older live registry lookup when the newer provider retires first", async () => {
@@ -150,30 +152,30 @@ describe("scrollmap marker registry ownership", () => {
     const newestProvider = await provide(newer.service);
     const latestStrip = mainModule.scrollmapForEditor(editor);
     newestProvider.dispose();
-    expect(latestStrip.destroyed).toBe(true);
-    expect(mainModule.scrollmapForEditor(editor)).toBe(oldStrip);
-    expect(oldStrip.destroyed).toBe(false);
-    expect(mainModule.registry).toBe(older.service);
-    expect(older.registry.sets.get(editor).refs).toBe(1);
+    assert.equal(latestStrip.destroyed, true);
+    assert.equal(mainModule.scrollmapForEditor(editor), oldStrip);
+    assert.equal(oldStrip.destroyed, false);
+    assert.equal(mainModule.registry, older.service);
+    assert.equal(older.registry.sets.get(editor).refs, 1);
   });
 
-  it("releases every strip once when the editor is destroyed before providers", async () => {
+  it("releases every strip once when the editor is destroyed before providers", async (t) => {
     const older = createRegistry();
     await provide(older.service);
     const oldStrip = mainModule.scrollmapForEditor(editor);
     const newer = createRegistry();
     await provide(newer.service);
     const currentStrip = mainModule.scrollmapForEditor(editor);
-    spyOn(oldStrip, "destroy").and.callThrough();
-    spyOn(currentStrip, "destroy").and.callThrough();
+    t.mock.method(oldStrip, "destroy");
+    t.mock.method(currentStrip, "destroy");
 
     editor.destroy();
     for (const provider of providers) provider.dispose();
-    expect(oldStrip.destroy).toHaveBeenCalledTimes(1);
-    expect(currentStrip.destroy).toHaveBeenCalledTimes(1);
-    expect(older.registry.sets.has(editor)).toBe(false);
-    expect(newer.registry.sets.has(editor)).toBe(false);
-    expect(mainModule.scrollmapForEditor(editor)).toBeUndefined();
+    assert.equal(oldStrip.destroy.mock.callCount(), 1);
+    assert.equal(currentStrip.destroy.mock.callCount(), 1);
+    assert.equal(older.registry.sets.has(editor), false);
+    assert.equal(newer.registry.sets.has(editor), false);
+    assert.equal(mainModule.scrollmapForEditor(editor), undefined);
   });
 
   it("keeps each pending registry's canvas constructor when providers arrive in one turn", async () => {
@@ -202,56 +204,56 @@ describe("scrollmap marker registry ownership", () => {
     providers.push(oldProvider);
     providers.push(lumine.packages.serviceHub.provide("marker.registry", "1.0.0", newer.service));
     await flush();
-    expect(oldCanvases.length).toBe(1);
-    expect(newCanvases.length).toBe(1);
+    assert.equal(oldCanvases.length, 1);
+    assert.equal(newCanvases.length, 1);
     oldProvider.dispose();
-    expect(oldCanvases[0]?.element.isConnected).toBe(false);
-    expect(newCanvases[0]?.element.isConnected).toBe(true);
+    assert.equal(oldCanvases[0]?.element.isConnected, false);
+    assert.equal(newCanvases[0]?.element.isConnected, true);
   });
 
-  it("ignores an old attachment frame when the editor reconnects and refreshes the new one", async () => {
+  it("ignores an old attachment frame when the editor reconnects and refreshes the new one", async (t) => {
     const callbacks = [];
     let frame = 0;
-    spyOn(window, "requestAnimationFrame").and.callFake((callback) => {
+    t.mock.method(window, "requestAnimationFrame", (callback) => {
       callbacks.push(callback);
       return --frame;
     });
-    spyOn(window, "cancelAnimationFrame");
+    t.mock.method(window, "cancelAnimationFrame", () => {});
     const { service } = createRegistry();
     await provide(service);
     const strip = mainModule.scrollmapForEditor(editor);
-    const update = spyOn(strip, "update");
+    const update = t.mock.method(strip, "update", () => {});
     const staleFrames = callbacks.splice(0);
-    expect(staleFrames.length).toBeGreaterThan(0);
+    assert.ok(staleFrames.length > 0);
 
     const parent = editorElement.parentNode;
     const next = editorElement.nextSibling;
     editorElement.remove();
     parent.insertBefore(editorElement, next);
-    expect(update).toHaveBeenCalledTimes(1);
-    update.calls.reset();
+    assert.equal(update.mock.callCount(), 1);
+    update.mock.resetCalls();
     const currentFrames = callbacks.splice(0);
     for (const callback of staleFrames) callback(0);
-    expect(update).not.toHaveBeenCalled();
+    assert.equal(update.mock.callCount(), 0);
     for (const callback of currentFrames) callback(1);
-    expect(update).toHaveBeenCalledTimes(1);
+    assert.equal(update.mock.callCount(), 1);
   });
 
-  it("cancels pending attachment frames and makes already queued callbacks inert", async () => {
+  it("cancels pending attachment frames and makes already queued callbacks inert", async (t) => {
     const callbacks = [];
     let frame = 0;
-    spyOn(window, "requestAnimationFrame").and.callFake((callback) => {
+    t.mock.method(window, "requestAnimationFrame", (callback) => {
       callbacks.push(callback);
       return ++frame;
     });
-    spyOn(window, "cancelAnimationFrame").and.callThrough();
+    t.mock.method(window, "cancelAnimationFrame");
     const { service } = createRegistry();
     const provider = await provide(service);
     const strip = mainModule.scrollmapForEditor(editor);
-    spyOn(strip, "update").and.callThrough();
+    t.mock.method(strip, "update");
     provider.dispose();
     for (const callback of callbacks.slice()) callback(0);
-    expect(window.cancelAnimationFrame.calls.count()).toBeGreaterThanOrEqual(1);
-    expect(strip.update).not.toHaveBeenCalled();
+    assert.ok(window.cancelAnimationFrame.mock.callCount() >= 1);
+    assert.equal(strip.update.mock.callCount(), 0);
   });
 });

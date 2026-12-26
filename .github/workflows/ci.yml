@@ -36,7 +36,7 @@ jobs:
         run: npm pack --dry-run
 
   integration:
-    # Run the Jasmine spec suite inside a real Lumine build; the specs exercise
+    # Run node:test integrations inside a real Lumine build; the specs exercise
     # the editor runtime (text editors, modal panels, and command dispatch).
     name: Lumine integration specs on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
@@ -50,7 +50,6 @@ jobs:
       run:
         shell: bash
     env:
-      LUMINE_JASMINE_REPORTER: list
       LUMINE_DISABLE_SHELLING_OUT_FOR_ENVIRONMENT: "true"
       LUMINE_HOME: ${{ github.workspace }}/scrollmap-home
       HOME: ${{ github.workspace }}/scrollmap-home
@@ -98,12 +97,12 @@ jobs:
       - name: Install spec dependency packages
         working-directory: lumine
         run: node script/install-spec-packages.js --package ../scrollmap --home "$LUMINE_HOME" --github-env "$GITHUB_ENV"
-      - name: Run the Jasmine spec suite
+      - name: Run node:test integrations
         working-directory: lumine
         timeout-minutes: 20
         run: |
           if [ "$RUNNER_OS" = "Linux" ]; then
-            xvfb-run --auto-servernum npm start -- --test ../scrollmap/spec
+            xvfb-run --auto-servernum node script/test-renderer.js ../scrollmap/test/integration
           else
-            npm start -- --test ../scrollmap/spec
+            node script/test-renderer.js ../scrollmap/test/integration
           fi

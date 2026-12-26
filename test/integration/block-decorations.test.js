@@ -1,7 +1,16 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
+
+function isCloseTo(actual, expected, precision = 2) {
+  if (actual === null || expected === null) throw new TypeError("Expected numbers");
+  if (Math.abs(expected) === Infinity) return actual === expected;
+  const scale = 10 ** (precision + 1);
+  return Math.round(Math.abs(expected - actual) * scale) <= (10 ** -precision / 2) * scale;
+}
 const path = require("node:path");
 
-const MARKER_PATH = path.join(__dirname, "..", "..", "marker");
-const SCROLLMAP_PATH = path.join(__dirname, "..");
+const MARKER_PATH = path.join(__dirname, "../..", "..", "marker");
+const SCROLLMAP_PATH = path.join(__dirname, "../..");
 const TARGET_ROW = 12;
 
 describe("scrollmap block decoration geometry", () => {
@@ -53,7 +62,7 @@ describe("scrollmap block decoration geometry", () => {
   }
 
   function paints() {
-    return draw.calls.all().filter((call) => call.object === strip.canvas);
+    return draw.mock.calls.filter((call) => call.this === strip.canvas);
   }
 
   function lastPaint() {
@@ -62,7 +71,7 @@ describe("scrollmap block decoration geometry", () => {
   }
 
   function region() {
-    return lastPaint()?.args[0].find((item) => item.className.includes("marker-block-spec"));
+    return lastPaint()?.arguments[0].find((item) => item.className.includes("marker-block-spec"));
   }
 
   function rowTop() {
@@ -87,27 +96,27 @@ describe("scrollmap block decoration geometry", () => {
       items: strip.handle.layerFor("block-spec").items,
       region: { ...region() },
     };
-    draw.calls.reset();
+    draw.mock.resetCalls();
     return before;
   }
 
   function expectRepaint(before, sameHeight = true) {
-    expect(paints().length).toBeGreaterThan(0);
-    expect(strip.handle.layerFor("block-spec").items).toBe(before.items);
-    if (sameHeight) expect(editorElement.getScrollHeight()).toBeCloseTo(before.height, 3);
+    assert.ok(paints().length > 0);
+    assert.equal(strip.handle.layerFor("block-spec").items, before.items);
+    if (sameHeight) assert.ok(isCloseTo(editorElement.getScrollHeight(), before.height, 3));
     const latest = region();
     if (!latest) return;
-    const canvasHeight = lastPaint().args[2];
-    expect(latest.y).toBeCloseTo((rowTop() / editorElement.getScrollHeight()) * canvasHeight, 3);
-    expect(Math.abs(latest.y - before.region.y)).toBeGreaterThan(0.1);
+    const canvasHeight = lastPaint().arguments[2];
+    assert.ok(isCloseTo(latest.y, (rowTop() / editorElement.getScrollHeight()) * canvasHeight, 3));
+    assert.ok(Math.abs(latest.y - before.region.y) > 0.1);
   }
 
-  beforeEach(async () => {
+  beforeEach(async (t) => {
     activeSpec = { active: true };
     const workspaceElement = lumine.views.getView(lumine.workspace);
     workspaceElement.style.width = "800px";
     workspaceElement.style.height = "600px";
-    jasmine.attachToDOM(workspaceElement);
+    globalThis.attachToDOM(workspaceElement);
     lumine.config.set("editor.scrollPastEnd", false);
     lumine.config.set("marker.cursors.enabled", false);
     style = document.createElement("style");
@@ -123,7 +132,7 @@ describe("scrollmap block decoration geometry", () => {
       getItems: () => [{ row: TARGET_ROW }],
     });
     const registry = markerMain.provideMarkerRegistry();
-    draw = spyOn(registry.MarkerCanvas.prototype, "draw").and.callThrough();
+    draw = t.mock.method(registry.MarkerCanvas.prototype, "draw");
     editor = await lumine.workspace.open();
     editor.setText(Array(80).fill("block geometry").join("\n"));
     editorElement = editor.getElement();
@@ -215,10 +224,10 @@ describe("scrollmap block decoration geometry", () => {
     await settle();
 
     expectRepaint(before, false);
-    draw.calls.reset();
+    draw.mock.resetCalls();
     source.item.style.height = "200px";
     await settle();
-    expect(paints()).toEqual([]);
+    assert.deepEqual(paints(), []);
   });
 
   it("updates geometry when an existing decoration enters and leaves the block type", async () => {
@@ -255,10 +264,10 @@ describe("scrollmap block decoration geometry", () => {
     decoration.setProperties({ type: "line", class: "second" });
     await settle();
 
-    expect(rowTop()).toBeCloseTo(before.top, 3);
-    expect(editorElement.getScrollHeight()).toBeCloseTo(before.height, 3);
-    expect(strip.handle.layerFor("block-spec").items).toBe(before.items);
-    expect(paints()).toEqual([]);
+    assert.ok(isCloseTo(rowTop(), before.top, 3));
+    assert.ok(isCloseTo(editorElement.getScrollHeight(), before.height, 3));
+    assert.equal(strip.handle.layerFor("block-spec").items, before.items);
+    assert.deepEqual(paints(), []);
   });
 
   it("cancels pending block repaints and ignores later geometry after deactivation", async () => {
@@ -273,7 +282,7 @@ describe("scrollmap block decoration geometry", () => {
     source.item.style.height = "120px";
     await settle();
 
-    expect(paints()).toEqual([]);
-    expect(editorElement.contains(strip.element)).toBe(false);
+    assert.deepEqual(paints(), []);
+    assert.equal(editorElement.contains(strip.element), false);
   });
 });

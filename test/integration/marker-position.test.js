@@ -1,3 +1,12 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
+
+function isCloseTo(actual, expected, precision = 2) {
+  if (actual === null || expected === null) throw new TypeError("Expected numbers");
+  if (Math.abs(expected) === Infinity) return actual === expected;
+  const scale = 10 ** (precision + 1);
+  return Math.round(Math.abs(expected - actual) * scale) <= (10 ** -precision / 2) * scale;
+}
 describe("scrollmap marker positions across inactive editors", () => {
   let main, marker, registrations, sheets;
 
@@ -48,14 +57,15 @@ describe("scrollmap marker positions across inactive editors", () => {
       context.getImageData(x, Math.floor((region.y + region.height / 2) * ratio), 1, 1).data[3] > 0;
     const middle = Math.floor(canvas.width / 2);
     const last = canvas.width - 1;
-    expect(
+    assert.deepEqual(
       regions.map((region) => [ink(0, region), ink(middle, region), ink(last, region)]),
-    ).toEqual([
-      [true, false, false],
-      [false, true, false],
-      [false, false, true],
-      [true, true, true],
-    ]);
+      [
+        [true, false, false],
+        [false, true, false],
+        [false, false, true],
+        [true, true, true],
+      ],
+    );
     for (const [index, region] of regions.entries()) {
       const x = index === 2 ? last : index === 1 ? middle : 0;
       const pixel = context.getImageData(
@@ -64,17 +74,16 @@ describe("scrollmap marker positions across inactive editors", () => {
         1,
         1,
       ).data;
-      expect(Array.from(pixel).slice(0, 3)).toEqual([255, 0, 0]);
-      expect(pixel[3] / 255).toBeCloseTo(opacity, 2);
+      assert.deepEqual(Array.from(pixel).slice(0, 3), [255, 0, 0]);
+      assert.ok(isCloseTo(pixel[3] / 255, opacity, 2));
     }
   }
 
   beforeEach(async () => {
-    jasmine.useRealClock();
     const workspace = lumine.workspace.getElement();
     workspace.style.width = "800px";
     workspace.style.height = "600px";
-    jasmine.attachToDOM(workspace);
+    globalThis.attachToDOM(workspace);
     await lumine.packages.activatePackage("language-text");
     lumine.config.set("marker.cursors.enabled", false);
     marker = (await lumine.packages.activatePackage("marker")).mainModule;
@@ -92,7 +101,7 @@ describe("scrollmap marker positions across inactive editors", () => {
     const first = await openEditor();
     const pane = lumine.workspace.getActivePane();
     const second = await openEditor();
-    expect(first.getElement().clientWidth).toBe(0);
+    assert.ok(first.getElement().clientWidth === 0);
     provide("initial-positions");
     await frames();
 
@@ -127,8 +136,8 @@ describe("scrollmap marker positions across inactive editors", () => {
     await frames();
 
     const after = lumine.scrollbars.getGeometry(first.getElement());
-    expect(after.verticalSize).toBe(before.verticalSize);
-    expect(after.verticalTrackSize).toBe(before.verticalTrackSize);
+    assert.equal(after.verticalSize, before.verticalSize);
+    assert.equal(after.verticalTrackSize, before.verticalTrackSize);
     expectPositions(first, "existing-positions", 0.75);
     expectPositions(first, "new-positions");
   });
