@@ -61,6 +61,27 @@ describe("scrollmap frame scheduling", () => {
     layer = strip.handle.layerFor("frame-test");
   });
 
+  it("observes one complete decoration update per publication", (t) => {
+    const markers = editor.addMarkerLayer({ maintainHistory: false });
+    const update = t.mock.method(strip, "updateView");
+    editor.batchDecorations(() => {
+      for (let i = 0; i < 100; i++) {
+        const mark = markers.markBufferRange([
+          [i, 0],
+          [i, 1],
+        ]);
+        editor.decorateMarker(mark, { type: "text", class: "example" });
+      }
+    });
+    assert.equal(update.mock.callCount(), 1);
+    frame();
+    update.mock.resetCalls();
+    editor.batchDecorations(() => markers.destroy());
+    assert.equal(update.mock.callCount(), 1);
+    frame();
+    assert.equal(strip.pendingUpdate, null);
+  });
+
   it("paints the newest provider data once in the frame that computes it", (t) => {
     const draw = t.mock.method(strip.canvas, "draw");
     // Decoration invalidation can precede the provider's new data.
@@ -132,13 +153,7 @@ describe("scrollmap frame scheduling", () => {
 
   it("tracks continuous Enter edits without provider or decoration updates", (t) => {
     const { Disposable } = require("lumine");
-    for (const method of [
-      "onDidAddDecoration",
-      "onDidRemoveDecoration",
-      "onDidUpdateDecorations",
-    ]) {
-      t.mock.method(editor, method, () => new Disposable());
-    }
+    t.mock.method(editor, "onDidUpdateDecorations", () => new Disposable());
     const isolated = new strip.constructor(editor, marker.provideMarkerRegistry(), { scale: 1 });
     strip.element.parentNode.appendChild(isolated.element);
     try {
