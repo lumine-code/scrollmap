@@ -116,7 +116,7 @@ describe("scrollmap marker positions across inactive editors", () => {
     expectPositions(second, "initial-positions");
   });
 
-  it("refreshes new marker classes and restyles applied while a same-size tab is hidden", async () => {
+  it("refreshes new marker classes and restyles applied while a same-size tab is hidden", async (t) => {
     const first = await openEditor();
     const pane = lumine.workspace.getActivePane();
     provide("existing-positions");
@@ -124,6 +124,8 @@ describe("scrollmap marker positions across inactive editors", () => {
     expectPositions(first, "existing-positions");
     const before = lumine.scrollbars.getGeometry(first.getElement());
     await openEditor();
+    const strip = main.scrollmapForEditor(first);
+    const draw = t.mock.method(strip, "drawMarkers");
     provide("new-positions", 21, 18);
     sheets.push(
       lumine.styles.addStyleSheet(
@@ -132,9 +134,11 @@ describe("scrollmap marker positions across inactive editors", () => {
     );
     await frames();
 
+    assert.equal(draw.mock.callCount(), 0);
     pane.activateItem(first);
     await frames();
 
+    assert.ok(draw.mock.callCount() > 0);
     const after = lumine.scrollbars.getGeometry(first.getElement());
     assert.equal(after.verticalSize, before.verticalSize);
     assert.equal(after.verticalTrackSize, before.verticalTrackSize);
