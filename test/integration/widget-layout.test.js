@@ -81,7 +81,7 @@ describe("scrollmap widget layout visibility", () => {
     assert.equal(widget.element.style.height, "200px");
     assert.equal(draw.mock.callCount(), 0);
     assert.equal(widget.drawSignature, null);
-    assert.ok(widget.canvas.styles.cache.size === 0);
+    assert.equal(widget.canvas.styles.cache.size, 0);
 
     fixture.style.display = "";
     await waitForFrames(() => widget.drawSignature !== null);
@@ -114,7 +114,7 @@ describe("scrollmap widget layout visibility", () => {
     widget.updateTheme();
     widget.drawMarkers(20, 200);
     assert.equal(draw.mock.callCount(), 0);
-    assert.ok(widget.canvas.styles.cache.size === 0);
+    assert.equal(widget.canvas.styles.cache.size, 0);
 
     fixture.style.display = "";
     await waitForFrames(() => widget.drawSignature !== null);

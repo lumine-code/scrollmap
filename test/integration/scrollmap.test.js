@@ -353,7 +353,7 @@ describe("scrollmap", () => {
       const full = resolver.querySelector(".marker.full");
       assert.equal(full.offsetWidth, 20);
       assert.ok(centered.offsetWidth < full.offsetWidth);
-      assert.ok(full.offsetLeft === 0);
+      assert.equal(full.offsetLeft, 0);
 
       simplemap.destroy();
       container.remove();
@@ -418,7 +418,7 @@ describe("scrollmap", () => {
 
       // No scrollbar is rendered, which is the whole point of the case.
       const scrollbar = shortElement.querySelector(".vertical-scrollbar");
-      assert.ok(scrollbar.offsetWidth - scrollbar.clientWidth === 0);
+      assert.equal(scrollbar.offsetWidth - scrollbar.clientWidth, 0);
 
       markerMain.consumeMarkerLayer({
         name: "speclayer",
@@ -540,7 +540,7 @@ describe("scrollmap", () => {
 
     // The hub keeps items full-length whatever the threshold says; hiding a
     // noisy layer is this strip's own draw-time call, scaled by its setting.
-    it("keeps a layer's items past its threshold but paints nothing", async (t) => {
+    it("keeps a layer's items past its threshold but paints nothing", (t) => {
       lumine.config.set("scrollmap.specThreshold", 2);
       const mockResult2 = [{ row: 0 }, { row: 5 }, { row: 10 }];
       const getItems = t.mock.fn(() => mockResult2);

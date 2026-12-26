@@ -196,7 +196,7 @@ describe("scrollmap frame scheduling", () => {
     layer.update();
     frame();
     assert.deepEqual(
-      project.mock.calls.map((call) => call.arguments).map(([current]) => current),
+      globalThis.callArgs(project).map(([current]) => current),
       [layer],
     );
     project.mock.resetCalls();
@@ -206,14 +206,14 @@ describe("scrollmap frame scheduling", () => {
     strip.updateView();
     frame();
     assert.ok(
-      project.mock.calls
-        .map((call) => call.arguments)
+      globalThis
+        .callArgs(project)
         .map(([current]) => current)
         .includes(fixed),
     );
     assert.ok(
-      project.mock.calls
-        .map((call) => call.arguments)
+      globalThis
+        .callArgs(project)
         .map(([current]) => current)
         .includes(layer),
     );

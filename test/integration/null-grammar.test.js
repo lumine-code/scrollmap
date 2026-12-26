@@ -51,14 +51,14 @@ describe("scrollmap with no grammar", () => {
         assert.equal(changed, true);
         if (!restoreDuringAttachment) {
           assert.equal(main.scrollmapForEditor(editor), undefined);
-          assert.ok(editor.element.querySelectorAll(".scrollmap").length === 0);
+          assert.equal(editor.element.querySelectorAll(".scrollmap").length, 0);
           editor.setGrammar(grammar);
         }
         assert.notEqual(main.scrollmapForEditor(editor), undefined);
         assert.equal(editor.element.querySelectorAll(".scrollmap").length, 1);
         editor.setGrammar(lumine.grammars.nullGrammar);
         assert.equal(main.scrollmapForEditor(editor), undefined);
-        assert.ok(editor.element.querySelectorAll(".scrollmap").length === 0);
+        assert.equal(editor.element.querySelectorAll(".scrollmap").length, 0);
       } finally {
         registration.dispose();
       }

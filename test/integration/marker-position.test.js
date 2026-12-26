@@ -101,7 +101,7 @@ describe("scrollmap marker positions across inactive editors", () => {
     const first = await openEditor();
     const pane = lumine.workspace.getActivePane();
     const second = await openEditor();
-    assert.ok(first.getElement().clientWidth === 0);
+    assert.equal(first.getElement().clientWidth, 0);
     provide("initial-positions");
     await frames();
 
