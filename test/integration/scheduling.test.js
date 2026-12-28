@@ -82,6 +82,26 @@ describe("scrollmap frame scheduling", () => {
     assert.equal(strip.pendingUpdate, null);
   });
 
+  it("avoids a layout read for unchanged markers and checks the box before painting new ones", (t) => {
+    strip.drawMarkers();
+    assert.ok(strip.drawSignature);
+    const width = t.mock.getter(strip.element, "clientWidth");
+    const height = t.mock.getter(strip.element, "clientHeight");
+    const draw = t.mock.method(strip.canvas, "draw");
+    strip.updateView();
+    frame();
+    assert.equal(draw.mock.callCount(), 0);
+    assert.equal(width.mock.callCount(), 0);
+    assert.equal(height.mock.callCount(), 0);
+
+    row = 10;
+    layer.update();
+    frame();
+    assert.equal(draw.mock.callCount(), 1);
+    assert.ok(width.mock.callCount() > 0);
+    assert.ok(height.mock.callCount() > 0);
+  });
+
   it("paints the newest provider data once in the frame that computes it", (t) => {
     const draw = t.mock.method(strip.canvas, "draw");
     // Decoration invalidation can precede the provider's new data.
