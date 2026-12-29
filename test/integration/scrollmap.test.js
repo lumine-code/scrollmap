@@ -538,6 +538,23 @@ describe("scrollmap", () => {
       assert.equal(scrollmap.canvas.draw.mock.callCount(), 2);
     });
 
+    it("moves an existing marker without measuring the strip again during paint", (t) => {
+      let row = 1;
+      markerMain.consumeMarkerLayer({ name: "speclayer", getItems: () => [{ row }] });
+      lumine.views.performDocumentUpdate();
+      scrollmap.drawMarkers();
+      const readWidth = t.mock.getter(scrollmap.element, "clientWidth");
+      const readHeight = t.mock.getter(scrollmap.element, "clientHeight");
+      const paint = t.mock.method(scrollmap.canvas, "draw");
+      for (row = 2; row <= 12; row++) {
+        scrollmap.handle.updateSync();
+        scrollmap.drawMarkers();
+      }
+      assert.equal(paint.mock.callCount(), 11);
+      assert.equal(readWidth.mock.callCount(), 0);
+      assert.equal(readHeight.mock.callCount(), 0);
+    });
+
     // The hub keeps items full-length whatever the threshold says; hiding a
     // noisy layer is this strip's own draw-time call, scaled by its setting.
     it("keeps a layer's items past its threshold but paints nothing", (t) => {
