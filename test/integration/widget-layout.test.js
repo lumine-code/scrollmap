@@ -88,6 +88,46 @@ describe("scrollmap widget layout visibility", () => {
 
     assert.ok(draw.mock.callCount() > 0);
     expectPositions();
+
+    draw.mock.resetCalls();
+    const width = t.mock.getter(widget.element, "clientWidth");
+    const height = t.mock.getter(widget.element, "clientHeight");
+    widget.setItems(items("layout-a"));
+    lumine.views.performDocumentUpdate();
+    assert.equal(draw.mock.callCount(), 0);
+    assert.equal(width.mock.callCount(), 0);
+    assert.equal(height.mock.callCount(), 0);
+
+    fixture.style.display = "none";
+    widget.setItems(items("layout-b"));
+    lumine.views.performDocumentUpdate();
+    assert.equal(draw.mock.callCount(), 0);
+    assert.equal(widget.drawnItems[0].cls, "layout-a");
+    fixture.style.display = "";
+    widget.setItems(items("layout-b"));
+    lumine.views.performDocumentUpdate();
+    assert.equal(draw.mock.callCount(), 1);
+    assert.equal(widget.drawnItems[0].cls, "layout-b");
+    expectPositions();
+  });
+
+  it("measures a standalone widget once per update and never after retirement", (t) => {
+    widget = new Simplemap();
+    widget.element.style.cssText = "width:20px;height:200px";
+    fixture.appendChild(widget.element);
+    fixture.style.display = "";
+    const width = t.mock.getter(widget.element, "clientWidth");
+    const height = t.mock.getter(widget.element, "clientHeight");
+    widget.setItems(items("layout-a"));
+    assert.equal(width.mock.callCount(), 1);
+    assert.equal(height.mock.callCount(), 1);
+    expectPositions();
+    widget.destroy();
+    width.mock.resetCalls();
+    height.mock.resetCalls();
+    widget.drawMarkers();
+    assert.equal(width.mock.callCount(), 0);
+    assert.equal(height.mock.callCount(), 0);
   });
 
   it("resolves new marker classes and theme colors after an unchanged-size standalone widget returns", async (t) => {
